@@ -72,7 +72,25 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("open SQLite database: %w", err)
 	}
+	if err := createOptionalTables(ctx, db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("open SQLite database: %w", err)
+	}
 	return &Store{db: db}, nil
+}
+
+// createOptionalTables adds tables that do not change the schema version, so
+// it runs after the versioned migrations whatever version they end on.
+func createOptionalTables(ctx context.Context, db *sql.DB) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, categorySchema); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

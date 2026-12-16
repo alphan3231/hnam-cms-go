@@ -36,6 +36,11 @@ Send `Content-Type: application/json` for requests with a body. Article endpoint
 | PUT `/api/v1/articles/{slug}/draft` | `title`, `body`, `version`, optional `blocks` | 204 |
 | POST `/api/v1/articles/{slug}/publish` | `revision`, `version` | 204 |
 | POST `/api/v1/articles/{slug}/unpublish` | Live `revision`, current `version` | 204 |
+| PUT `/api/v1/articles/{slug}/category` | `category` slug, or `null` to remove | 204 |
+| GET `/api/v1/categories` | | 200 with `items` |
+| POST `/api/v1/categories` | `slug`, `name` | 201 with category slug |
+| PUT `/api/v1/categories/{slug}` | `name` | 204 |
+| GET `/api/v1/categories/{slug}/articles` | | 200 with `items` |
 
 Save and publish requests use the `lock_version` from the history as `version`. Publish also requires the reviewed `draft_revision_id` as `revision`. Unauthorized sessions receive 401, insufficient permissions or an invalid origin receive 403, and an obsolete version or revision receives 409. Repeating an already applied publish with the same version and revision returns 204 and retains its original publication event.
 
@@ -61,6 +66,12 @@ To create or edit rich text, send `blocks` alongside a plain `body`. Each block 
 
 The admin interface offers a reload when a save or publication is stale. Copy unsaved edits before reloading. The confirmation sends the exact revision ID and version from the reviewed draft. To reuse an earlier revision, open its preview and choose **Restore as draft**. The editor submits the original title, body and blocks with the current lock version to the draft endpoint. This creates a revision under the signed-in account and leaves the published revision unchanged. Save pending edits first. If another user has saved a newer draft, reload it before deciding whether to restore.
 
+## Categories
+
+Any signed-in account can create, rename and assign categories. A category slug uses the same rules as an article slug, and its name has 1 to 100 characters. An article belongs to at most one category. Assigning another category replaces the previous one, and `null` removes it. The article history includes the current `category` slug, or `null`.
+
+A category is article metadata, not part of a revision. Creating, renaming or assigning a category does not create a revision, change `lock_version` or publish a draft. `GET /api/v1/categories/{slug}/articles` lists the assigned articles in the same item format and order as the article list, including unpublished drafts. Unknown articles and categories return 404. Categories are not shown on the public site.
+
 ## Comparing saved revisions
 
 Open **Compare revisions** in the history panel. Choose two saved revisions or swap their order. By default the draft is compared with the published revision when they differ, otherwise with its predecessor. The comparison highlights title, paragraph, formatting and link changes. Unsaved edits are excluded. This view does not write to the server.
@@ -69,4 +80,4 @@ For an article with more than 1,000 blocks or plain-text lines, both versions ap
 
 ## Database compatibility
 
-Back up existing SQLite data and try the upgraded executable on a copy first. Schema v5 adds `article_withdrawals` to record the withdrawn live revision, account, previous lock version and time in the same transaction. Schema v4 adds the author and structured content to each new web revision. Existing accounts, sessions, publication records and plain text remain readable. Older revisions and local CLI writes have no attributed account. Restore the original backup before running an older executable.
+Back up existing SQLite data and try the upgraded executable on a copy first. The `categories` and `article_categories` tables are created when missing and do not change the schema version. Schema v5 adds `article_withdrawals` to record the withdrawn live revision, account, previous lock version and time in the same transaction. Schema v4 adds the author and structured content to each new web revision. Existing accounts, sessions, publication records and plain text remain readable. Older revisions and local CLI writes have no attributed account. Restore the original backup before running an older executable.

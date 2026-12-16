@@ -21,6 +21,7 @@ type History struct {
 	LockVersion         int64      `json:"lock_version"`
 	DraftRevisionID     int64      `json:"draft_revision_id"`
 	PublishedRevisionID *int64     `json:"published_revision_id"`
+	Category            *string    `json:"category"`
 	Revisions           []Revision `json:"revisions"`
 }
 
@@ -86,8 +87,10 @@ func (s *Store) Edit(ctx context.Context, slug string, draft Draft, version int6
 func (s *Store) GetHistory(ctx context.Context, slug string) (History, error) {
 	var history History
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT a.lock_version, a.draft_revision_id, a.published_revision_id, r.id, r.title, r.body, r.created_at, u.username, r.blocks
-		FROM articles a JOIN article_revisions r ON r.article_id = a.id LEFT JOIN users u ON u.id=r.author_id WHERE a.slug = ? ORDER BY r.id DESC`, slug)
+		SELECT a.lock_version, a.draft_revision_id, a.published_revision_id, c.slug, r.id, r.title, r.body, r.created_at, u.username, r.blocks
+		FROM articles a JOIN article_revisions r ON r.article_id = a.id LEFT JOIN users u ON u.id=r.author_id
+		LEFT JOIN article_categories ac ON ac.article_id = a.id LEFT JOIN categories c ON c.id = ac.category_id
+		WHERE a.slug = ? ORDER BY r.id DESC`, slug)
 	if err != nil {
 		return history, err
 	}
@@ -95,7 +98,7 @@ func (s *Store) GetHistory(ctx context.Context, slug string) (History, error) {
 	for rows.Next() {
 		var revision Revision
 		var raw *string
-		if err := rows.Scan(&history.LockVersion, &history.DraftRevisionID, &history.PublishedRevisionID,
+		if err := rows.Scan(&history.LockVersion, &history.DraftRevisionID, &history.PublishedRevisionID, &history.Category,
 			&revision.ID, &revision.Title, &revision.Body, &revision.CreatedAt, &revision.Author, &raw); err != nil {
 			return History{}, err
 		}

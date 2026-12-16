@@ -64,6 +64,11 @@ func New(store *content.Store, public http.Handler, origin string, listener net.
 	mux.HandleFunc("PUT /api/v1/articles/{slug}/draft", server.edit)
 	mux.HandleFunc("POST /api/v1/articles/{slug}/publish", server.publication(server.store.PublishAs))
 	mux.HandleFunc("POST /api/v1/articles/{slug}/unpublish", server.publication(server.store.UnpublishAs))
+	mux.HandleFunc("PUT /api/v1/articles/{slug}/category", server.assignCategory)
+	mux.HandleFunc("GET /api/v1/categories", server.categories)
+	mux.HandleFunc("POST /api/v1/categories", server.createCategory)
+	mux.HandleFunc("PUT /api/v1/categories/{slug}", server.renameCategory)
+	mux.HandleFunc("GET /api/v1/categories/{slug}/articles", server.categoryArticles)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/admin" && !strings.HasPrefix(r.URL.Path, "/admin/") && !strings.HasPrefix(r.URL.Path, "/api/v1/") {
 			public.ServeHTTP(w, r)
@@ -336,7 +341,7 @@ func storeError(w http.ResponseWriter, err error) {
 		failure(w, http.StatusUnauthorized, "authentication_required")
 	case errors.Is(err, content.ErrForbidden):
 		failure(w, http.StatusForbidden, "permission_denied")
-	case errors.Is(err, content.ErrNotFound):
+	case errors.Is(err, content.ErrNotFound), errors.Is(err, content.ErrCategoryNotFound):
 		failure(w, http.StatusNotFound, "not_found")
 	case errors.Is(err, content.ErrConflict), errors.Is(err, content.ErrDuplicate):
 		failure(w, http.StatusConflict, "conflict")
@@ -380,4 +385,81 @@ func (s *server) preview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	site.Preview(w, article)
+}
+
+func (s *server) categories(w http.ResponseWriter, r *http.Request) {
+	if !s.authorized(w, r) {
+		return
+	}
+	categories, err := s.store.ListCategories(r.Context())
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	respond(w, http.StatusOK, map[string][]content.Category{"items": categories})
+}
+
+func (s *server) createCategory(w http.ResponseWriter, r *http.Request) {
+	if !s.authorized(w, r) {
+		return
+	}
+	var input content.Category
+	if !decode(w, r, &input) {
+		return
+	}
+	if err := s.store.CreateCategory(r.Context(), input.Slug, input.Name); err != nil {
+		storeError(w, err)
+		return
+	}
+	respond(w, http.StatusCreated, map[string]string{"slug": input.Slug})
+}
+
+func (s *server) renameCategory(w http.ResponseWriter, r *http.Request) {
+	if !s.authorized(w, r) {
+		return
+	}
+	var input struct {
+		Name string
+	}
+	if !decode(w, r, &input) {
+		return
+	}
+	if err := s.store.RenameCategory(r.Context(), r.PathValue("slug"), input.Name); err != nil {
+		storeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) categoryArticles(w http.ResponseWriter, r *http.Request) {
+	if !s.authorized(w, r) {
+		return
+	}
+	items, err := s.store.ListCategoryArticles(r.Context(), r.PathValue("slug"))
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	respond(w, http.StatusOK, map[string][]content.Item{"items": items})
+}
+
+func (s *server) assignCategory(w http.ResponseWriter, r *http.Request) {
+	if !s.authorized(w, r) {
+		return
+	}
+	var input struct {
+		Category *string
+	}
+	if !decode(w, r, &input) {
+		return
+	}
+	category := ""
+	if input.Category != nil {
+		category = *input.Category
+	}
+	if err := s.store.SetArticleCategory(r.Context(), r.PathValue("slug"), category); err != nil {
+		storeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
